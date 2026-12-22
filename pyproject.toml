@@ -6,6 +6,7 @@ dependencies = ["numpy", "pandas", "scipy", "pyarrow"]
 [project.optional-dependencies]
 dev = ["pytest"]
 labeller = ["torch"]
+ai = ["anthropic>=2.24"]
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"

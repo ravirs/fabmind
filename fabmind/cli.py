@@ -13,8 +13,8 @@ from .view import CaseView
 
 
 def _gen(a):
-    i, kind, fts, split, seed, data, ans = a
-    sim.write_case(sim.make_case((seed, i), kind, fts), f"{split}-{i + 1:03d}", data, ans)
+    i, kind, fts, name, seed, data, ans = a
+    sim.write_case(sim.make_case((seed, i), kind, fts), f"{name}-{i + 1:03d}", data, ans)
 
 
 def _base(a):
@@ -28,7 +28,8 @@ def _base(a):
 
 
 def summary(df: pd.DataFrame) -> pd.DataFrame:
-    return df.groupby(["method", "kind"])[["top1", "top3", "false_alarm"]].agg(
+    df = df.reindex(columns=["method", "kind", "top1", "part1", "top3", "false_alarm"])
+    return df.groupby(["method", "kind"])[["top1", "part1", "top3", "false_alarm"]].agg(
         lambda s: pd.to_numeric(s, errors="coerce").mean())
 
 
@@ -37,6 +38,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("generate")
     g.add_argument("--split", choices=["dev", "sealed"], default="dev")
+    g.add_argument("--hard", action="store_true", help="the cases a script cannot solve")
     g.add_argument("--seed", type=int, required=True)
     b = sub.add_parser("baseline")
     b.add_argument("--out", default="baseline.csv")
@@ -46,8 +48,9 @@ def main():
     a = p.parse_args()
     with ProcessPoolExecutor() as ex:
         if a.cmd == "generate":
-            jobs = [(i, k, f, a.split, a.seed, a.data, a.answers)
-                    for i, (k, f) in enumerate(sim.plan_split(a.split, a.seed))]
+            plan = (sim.plan_hard if a.hard else sim.plan_split)(a.split, a.seed)
+            name = a.split + ("-hard" if a.hard else "")
+            jobs = [(i, k, f, name, a.seed, a.data, a.answers) for i, (k, f) in enumerate(plan)]
             print(len(list(ex.map(_gen, jobs))), "cases written")
         else:
             dirs = sorted(d for d in a.data.iterdir() if d.is_dir())

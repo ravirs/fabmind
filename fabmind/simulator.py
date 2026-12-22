@@ -24,12 +24,22 @@ FAULT_TYPES = (
     "first_wafer",       # the first wafers of each lot suffer on one tool
 )
 SEALED_ONLY = "first_wafer"  # never appears in development cases
-KINDS = ("single", "misleading", "double", "none")
+# Causes outside the scripted investigation: no single factor explains them.
+HARD_TYPES = (
+    "tool_pair",         # bad only when a wafer meets two particular tools
+    "shared_supply",     # two tools fed by one bad supply, recorded only in a note
+    "night_shift",       # one step goes wrong at night
+    "step_window",       # every tool at one step is bad for a short period
+    "recipe_on_tool",    # a new recipe is fine except on one tool
+)
+HARD_SEALED_ONLY = "recipe_on_tool"
+KINDS = ("single", "misleading", "double", "none", "hard")
 
 MODULES = ("litho", "etch", "depo", "implant", "clean", "cmp")
 CHAMBERED = {"etch", "depo"}
 CONSUMABLE = {"litho", "depo", "cmp"}
 N_STEPS, N_LOTS, WAFERS_PER_LOT, N_SENSORS, GRID = 36, 60, 25, 3, 25
+SUPPLY = {"depo": "precursor cylinder", "etch": "etch gas cylinder", "cmp": "slurry drum", "clean": "acid drum"}
 T0 = pd.Timestamp("2026-01-05")
 MIN_AFFECTED, MAX_AFFECTED = 60, 700
 
@@ -49,6 +59,8 @@ class Fault:
     pattern: str
     has_sensor_signature: bool
     affected_wafers: int = 0
+    # Every condition that must hold, as [step, column, entity]. Hard causes have several.
+    parts: list = field(default_factory=list)
 
 
 @dataclass
@@ -137,7 +149,42 @@ def _lookalike(rng, steps, tool, queue, plan, used, decoys) -> dict:
     return {}
 
 
-def _build(rng, kind, fault_types, n_lots):
+def _notes(rng, steps, clues, horizon) -> pd.DataFrame:
+    """The engineers' shift log. Most entries are routine, some are wrong.
+
+    A true supply change is written exactly like the harmless ones, so a note
+    can only suggest a cause. The data has to confirm it.
+    """
+    rows = []
+
+    def supply(h, i, names):
+        kind, tag = SUPPLY[steps[i]["module"]], f"{rng.choice(list('KLMNPQ'))}{rng.integers(100, 999)}"
+        a, b = names
+        rows.append((h, str(rng.choice([
+            f"Swapped the {kind} at {steps[i]['step']}, new one is {tag}. It feeds {a} and {b}.",
+            f"{kind.capitalize()} {tag} now on line for {steps[i]['step']} ({a}, {b}). Old one was nearly empty.",
+            f"{a} and {b} moved over to {kind} {tag} this shift, no alarms."]))))
+
+    for onset, i, names in clues:
+        supply(onset - 0.2, i, names)
+    busy = {i for _, i, _ in clues}
+    ok = [i for i, s in enumerate(steps) if s["module"] in SUPPLY and len(s["tools"]) >= 2 and i not in busy]
+    for i in rng.choice(ok, 5, replace=False):
+        supply(float(rng.uniform(0, horizon)), i, sorted(rng.choice(steps[i]["tools"], 2, replace=False)))
+    for _ in range(16):
+        s = steps[int(rng.integers(len(steps)))]
+        t = str(rng.choice(s["tools"]))
+        rows.append((float(rng.uniform(0, horizon)), str(rng.choice([
+            f"{t} idle for an hour waiting on an operator.", f"Particle count on {t} fine after the weekly check.",
+            f"Queue building up in front of {s['step']}, two lots waiting.", f"Reset the door sensor on {t}, back up in ten minutes.",
+            "Two trainees on nights this week, please keep an eye on handovers.", f"{t} looks a bit off to me, no data yet.",
+            f"Yield review: people suspect {s['step']}, nothing confirmed.", f"Calibration of {t} done, within limits.",
+            "Short dip on the cooling water line, recovered on its own.", f"Recipe text for {s['step']} tidied up, no process change."]))))
+    rows.sort()
+    return pd.DataFrame(dict(time=[T0 + pd.Timedelta(hours=round(h, 2)) for h, _ in rows], text=[x for _, x in rows]))
+
+
+def _build(rng, kind, fault_types, n_lots, note_rng):
     steps = _route(rng)
     lots, tool, queue, begin = _factory(rng, steps, n_lots)
     decoys: list[str] = []
@@ -149,7 +196,8 @@ def _build(rng, kind, fault_types, n_lots):
     for ft in fault_types:
         ok = [i for i, s in enumerate(steps) if i not in used and i > 0
               and (ft != "chamber_fault" or s["module"] in CHAMBERED)
-              and (ft != "material_batch" or s["module"] in CONSUMABLE)]
+              and (ft != "material_batch" or s["module"] in CONSUMABLE)
+              and (ft != "shared_supply" or (s["module"] in SUPPLY and len(s["tools"]) >= 3))]
         si = int(rng.choice(ok))
         used.add(si)
         plans.append((ft, si, int(rng.integers(len(steps[si]["tools"])))))
@@ -208,12 +256,14 @@ def _build(rng, kind, fault_types, n_lots):
     die_p = np.clip(fail, 0.01, None)[:, None, None] * _pattern("random", rng)
 
     faults = []
+    clues = []
+    first_hour = float(begin.min())  # tables show hours since the first wafer started
     for ft, si, ti in plans:
         s, tname = steps[si], steps[si]["tools"][ti]
         t_at = begin[lot_i, si]
         on_tool = tool[lot_i, si] == ti
         onset = float(np.quantile(begin[:, si], rng.uniform(0.1, 0.45)))
-        severity = np.ones(n_w)
+        severity, parts = np.ones(n_w), None
         column, entity = "tool", tname
         if ft == "tool_offset":
             hit = on_tool & (t_at >= onset)
@@ -253,6 +303,32 @@ def _build(rng, kind, fault_types, n_lots):
         elif ft == "first_wafer":
             hit = on_tool & (slot <= 3)
             column, entity, onset = "tool+slot", f"{tname}/1-3", 0.0
+        elif ft == "tool_pair":
+            sj = int(rng.choice([j for j in range(len(steps)) if j not in used]))
+            tj = int(rng.integers(len(steps[sj]["tools"])))
+            used.add(sj)
+            hit, onset = on_tool & (tool[lot_i, sj] == tj), 0.0
+            parts = [[s["step"], "tool", tname], [steps[sj]["step"], "tool", steps[sj]["tools"][tj]]]
+        elif ft == "shared_supply":
+            pair = sorted(rng.choice(len(s["tools"]), 2, replace=False))
+            hit = np.isin(tool[lot_i, si], pair) & (t_at >= onset)
+            names = [s["tools"][q] for q in pair]
+            column, entity = "tools", "|".join(names)
+            clues.append((onset, si, names))
+        elif ft == "night_shift":
+            hour = (T0.hour + t_at) % 24
+            hit, onset = (hour >= 22) | (hour < 6), 0.0
+            column, entity = "shift", "night"
+        elif ft == "step_window":
+            onset = float(np.quantile(begin[:, si], rng.uniform(0.15, 0.6)))
+            end = float(np.quantile(begin[:, si], min((begin[:, si] <= onset).mean() + rng.uniform(0.15, 0.25), 1)))
+            hit = (t_at >= onset) & (t_at <= end)
+            column, entity = "window", f"{onset - first_hour:.1f}-{end - first_hour:.1f}"
+        elif ft == "recipe_on_tool":
+            # A split release: lots run both recipes, or this would look like a tool fault.
+            recipe[(begin[:, si] >= onset) & (rng.random(n_lots) < 0.6), si] = "R2"
+            hit = on_tool & (recipe[lot_i, si] == "R2")
+            parts = [[s["step"], "recipe", "R2"], [s["step"], "tool", tname]]
         else:
             raise ValueError(ft)
         hit = hit & (rng.random(n_w) < rng.uniform(0.8, 1.0))  # not every exposed wafer suffers
@@ -266,7 +342,8 @@ def _build(rng, kind, fault_types, n_lots):
         if signature:
             k = int(rng.integers(N_SENSORS))
             sens[hit, si, k] += rng.choice([-1, 1]) * rng.uniform(1.5, 3.0) * severity[hit]
-        faults.append(Fault(ft, s["step"], column, entity, onset, loss, pattern, signature, int(hit.sum())))
+        faults.append(Fault(ft, s["step"], column, entity, onset, loss, pattern, signature, int(hit.sum()),
+                            parts or [[s["step"], column, entity]]))
 
     maps = (rng.random(die_p.shape) >= np.clip(die_p, 0, 0.98)) & ON_WAFER
     yld = maps.sum((1, 2)) / ON_WAFER.sum()
@@ -286,6 +363,7 @@ def _build(rng, kind, fault_types, n_lots):
         start_time=T0 + pd.to_timedelta(begin[lot_i[W], S].round(4), unit="h"),
         queue_hours=queue[lot_i[W], S].round(3),
         **{f"sensor_{k + 1}": sens[W, S, k].round(4) for k in range(N_SENSORS)}))
+    notes = _notes(note_rng, steps, clues, horizon)
     lots = lots.assign(start=T0 + pd.to_timedelta(lots["start"].round(4), unit="h"))
     wafers = pd.DataFrame(dict(wafer=wafer, lot=lots["lot"].to_numpy()[lot_i], slot=slot,
                                product=lots["product"].to_numpy()[lot_i], die_yield=yld.round(5)))
@@ -293,7 +371,7 @@ def _build(rng, kind, fault_types, n_lots):
                          columns=["tool", "time"]).sort_values("time", ignore_index=True)
     codes = np.where(ON_WAFER, np.where(maps, 1, 2), 0).astype(np.uint8)  # WM-811K coding
     wm = pd.DataFrame(dict(wafer=wafer, map=[c.ravel().tobytes() for c in codes]))
-    return Case(dict(lots=lots, wafers=wafers, history=hist, maintenance=maint, wafer_maps=wm), faults, kind, decoys)
+    return Case(dict(lots=lots, wafers=wafers, history=hist, maintenance=maint, wafer_maps=wm, notes=notes), faults, kind, decoys)
 
 
 def make_case(seed, kind: str, fault_types: tuple[str, ...] = (), n_lots: int = N_LOTS) -> Case:
@@ -302,7 +380,8 @@ def make_case(seed, kind: str, fault_types: tuple[str, ...] = (), n_lots: int = 
     if kind not in KINDS or len(fault_types) != expected:
         raise ValueError(f"{kind!r} needs {expected} fault type(s), got {fault_types}")
     for attempt in range(200):
-        case = _build(np.random.default_rng([*np.atleast_1d(seed), attempt]), kind, fault_types, n_lots)
+        key = [*np.atleast_1d(seed), attempt]
+        case = _build(np.random.default_rng(key), kind, fault_types, n_lots, np.random.default_rng([*key, 71]))
         scale = n_lots / N_LOTS
         if all(MIN_AFFECTED * scale <= f.affected_wafers <= MAX_AFFECTED * scale for f in case.faults):
             return case
@@ -327,6 +406,14 @@ def plan_split(split: str, seed: int) -> list[tuple[str, tuple[str, ...]]]:
                 fts = (str(deck[i]),)
             plan.append((kind, fts))
     return [plan[i] for i in rng.permutation(len(plan))]
+
+
+def plan_hard(split: str, seed: int) -> list[tuple[str, tuple[str, ...]]]:
+    """Hard cases: 24 for development, 40 sealed. One type is sealed only."""
+    pool = [f for f in HARD_TYPES if split == "sealed" or f != HARD_SEALED_ONLY]
+    n = {"dev": 24, "sealed": 40}[split]
+    plan = [("hard", (pool[i % len(pool)],)) for i in range(n)]
+    return [plan[i] for i in np.random.default_rng([seed, 998]).permutation(n)]
 
 
 def write_case(case: Case, case_id: str, data_root: Path, answer_root: Path) -> None:

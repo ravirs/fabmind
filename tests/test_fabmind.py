@@ -92,6 +92,6 @@ def test_commonality_on_a_hand_made_example():
 def test_scorer():
     f = [dict(step="S1", column="tool", entity="A"), dict(step="S2", column="tool", entity="B")]
     s = [NS(**x) for x in f] + [NS(step="S3", column="tool", entity="C")]
-    assert scorer.score([s[2], s[0]], dict(kind="double", faults=f)) == dict(kind="double", top1=False, top3=False)
-    assert scorer.score([s[1], s[2], s[0]], dict(kind="double", faults=f)) == dict(kind="double", top1=True, top3=True)
+    assert scorer.score([s[2], s[0]], dict(kind="double", faults=f)) == dict(kind="double", top1=False, part1=False, top3=False)
+    assert scorer.score([s[1], s[2], s[0]], dict(kind="double", faults=f)) == dict(kind="double", top1=True, part1=True, top3=True)
     assert scorer.score([], dict(kind="none", faults=[]))["false_alarm"] is False

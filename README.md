@@ -3,8 +3,9 @@
 An AI investigator for chip yield loss. It proposes likely process causes, tests
 each one against fab data, and reports a ranked list with evidence.
 
-Status: week 2 of 5. The simulator, baselines, scorer, detector, test tools and
-wafer-map labeller work. The AI investigator is not built yet.
+Status: week 3 of 5. The simulator, baselines, detector, test tools and wafer-map
+labeller work. The AI investigator is built and tested with a stand-in model. It
+has not yet run on a real model, so there is no AI result to report.
 
 ## Run it
 
@@ -14,6 +15,16 @@ pytest
 python -m fabmind.cli generate --split dev --seed 2701 --data data --answers answers
 python -m fabmind.cli baseline --data data --answers answers
 python -m fabmind.calibrate 70 777
+```
+
+To run the AI investigator (this costs money, and both limits are required):
+
+```
+pip install -e ".[ai]"
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+python -m fabmind.cli generate --split dev --hard --seed 2703 --data hard --answers hard-answers
+python -m fabmind.investigator hard/dev-hard-001 --max-dollars 2
+python -m fabmind.evaluate hard hard-answers --total-dollars 20 --per-case 2
 ```
 
 To train the labeller, download
@@ -37,6 +48,11 @@ python -m fabmind.labeller test  wm811k_defects.npz models/labeller.pt
   maintenance, long waits, and first wafers of a lot. The lot is the unit of
   evidence, because wafers in a lot are not independent.
 - `scripted.py` runs a fixed investigation with no language model.
+- `session.py` runs tests for the AI, logs every one, and refuses a report that
+  quotes a number its cited test did not produce, or a cause that is not
+  significant after correcting for every comparison made.
+- `investigator.py` is the AI loop, with a spending limit per case.
+- `evaluate.py` scores it beside the script, with a total spending limit.
 - `labeller.py` names the failure pattern on a wafer map.
 - `scorer.py` compares suspects with the answer. It checks location, not yet the
   fault type. Answers are always written outside the data folder.
@@ -62,6 +78,23 @@ The detector flagged 209 of 210 faulty cases and none of the 70 healthy ones.
 The scripted result flatters it. The same author wrote the simulator and the
 script, and the script checks exactly the kinds of cause the simulator plants,
 including the same three-wafer rule and one of the same waiting-time limits.
+
+## Cases the script cannot solve
+
+The AI has to earn its place here. Each hard case has a cause that no single
+factor explains: two tools together, a night shift, a bad period at one step, a
+new recipe on one tool, or a bad supply feeding two tools that only the
+engineers' notes mention. Most notes are routine and some are wrong.
+
+`fabmind.solvable` checked 100 fresh hard cases. The script named none of the
+full causes. Named exactly, the true cause explained about 80% of the yield
+variation, against 43% for the best single factor, so the answers are there to
+be found. (The recipe type was then changed to make it identifiable; a rerun on
+40 cases gave 79% and 36%.)
+
+The script was written before these cases and never looks for combinations,
+shifts or periods. A script extended to do so would solve some of them. Only the
+shared supply needs the notes to be read.
 
 ## Labeller result
 

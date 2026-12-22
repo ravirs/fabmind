@@ -13,7 +13,12 @@ CATEGORICAL = ("tool", "chamber", "recipe", "material")
 class Factor:
     """A possible cause: a step, a history column and a value of that column.
 
-    column "queue_hours" takes ">4.5"; column "tool+slot" takes "ETCH02-A/1-3".
+    Besides the history columns:
+    queue_hours  ">4.5"                 waited longer than this before the step
+    tool+slot    "ETCH02-A/1-3"         these positions in the lot on this tool
+    tools        "ETCH02-A|ETCH02-B"    any of these tools
+    shift        "night" or "day"       night is 22:00 to 06:00
+    window       "120-160"              hours since the first wafer started
     """
     step: str
     column: str
@@ -45,6 +50,7 @@ class CaseView:
         names = [c for c in h.columns if c.startswith("sensor_")]
         self.sensors = np.empty((self.n, len(self.steps), len(names)))
         self.sensors[wi, si] = h[names].to_numpy()
+        self.notes = tables.get("notes")
         self.maps = None
         if "wafer_maps" in tables:
             m = tables["wafer_maps"].set_index("wafer")["map"].loc[w["wafer"]]
@@ -61,7 +67,13 @@ class CaseView:
         except ValueError:
             raise ValueError(f"unknown step {step!r}") from None
 
-    def exposed(self, f: Factor) -> np.ndarray:
+    def exposed(self, f) -> np.ndarray:
+        """Wafers that meet a factor, or every factor in a list."""
+        if not isinstance(f, Factor):
+            m = np.logical_and.reduce([self.exposed(x) for x in f])
+            if not m.any():
+                raise ValueError("no wafer meets all of these conditions together")
+            return m
         i = self.step_index(f.step)
         if f.column == "queue_hours":
             return self.col["queue_hours"][:, i] > float(f.entity.lstrip(">"))
@@ -69,6 +81,16 @@ class CaseView:
             tool, slots = f.entity.rsplit("/", 1)
             lo, hi = map(int, slots.split("-"))
             m = (self.col["tool"][:, i] == tool) & (self.slot >= lo) & (self.slot <= hi)
+        elif f.column == "tools":
+            m = np.isin(self.col["tool"][:, i].astype(str), f.entity.split("|"))
+        elif f.column == "shift":
+            if f.entity not in ("night", "day"):
+                raise ValueError("shift must be night or day")
+            hour = pd.DatetimeIndex(self.col["start_time"][:, i]).hour
+            m = ((hour >= 22) | (hour < 6)) == (f.entity == "night")
+        elif f.column == "window":
+            lo, hi = map(float, f.entity.split("-"))
+            m = (self.hours[:, i] >= lo) & (self.hours[:, i] <= hi)
         elif f.column in CATEGORICAL:
             m = self.col[f.column][:, i] == f.entity
         else:
