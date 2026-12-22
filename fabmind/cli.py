@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import baseline, scorer, simulator as sim
+from . import baseline, scorer, scripted, simulator as sim
+from .view import CaseView
 
 
 def _gen(a):
@@ -22,7 +23,8 @@ def _base(a):
     answer = json.loads((Path(ans) / f"{folder.name}.json").read_text())
     return [dict(case=folder.name, method=m, faults="+".join(f["fault_type"] for f in answer["faults"]),
                  **scorer.score(fn(t), answer))
-            for m, fn in (("commonality", baseline.commonality), ("adjusted", baseline.commonality_adjusted))]
+            for m, fn in (("commonality", baseline.commonality), ("adjusted", baseline.commonality_adjusted),
+                          ("scripted", lambda t: scripted.investigate(CaseView(t))))]
 
 
 def summary(df: pd.DataFrame) -> pd.DataFrame:

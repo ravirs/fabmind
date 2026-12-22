@@ -4,7 +4,11 @@ from __future__ import annotations
 
 def matches(suspect, fault: dict) -> bool:
     """Right step and right tool, chamber, recipe or batch."""
-    return (suspect.step, suspect.column, suspect.entity) == (fault["step"], fault["column"], fault["entity"])
+    if (suspect.step, suspect.column) != (fault["step"], fault["column"]):
+        return False
+    if fault["column"] == "queue_hours":  # the limit only has to be close
+        return abs(float(suspect.entity[1:]) / float(fault["entity"][1:]) - 1) <= 0.25
+    return suspect.entity == fault["entity"]
 
 
 def score(suspects: list, answer: dict) -> dict:

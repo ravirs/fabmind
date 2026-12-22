@@ -5,6 +5,7 @@ requires-python = ">=3.11"
 dependencies = ["numpy", "pandas", "scipy", "pyarrow"]
 [project.optional-dependencies]
 dev = ["pytest"]
+labeller = ["torch"]
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"

@@ -1,0 +1,9 @@
+test wafers 3827  macro F1 0.890  accuracy 0.920
+  Center     F1 0.969  n=644
+  Donut      F1 0.847  n=83
+  Edge-Loc   F1 0.899  n=778
+  Edge-Ring  F1 0.957  n=1452
+  Loc        F1 0.866  n=539
+  Near-full  F1 0.898  n=22
+  Random     F1 0.906  n=130
+  Scratch    F1 0.779  n=179
