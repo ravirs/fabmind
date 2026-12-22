@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FabMind demo</title>
+<meta name="description" content="FabMind finds the likely cause of chip yield loss and shows the evidence. Recorded runs on simulated fab data.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceef2);--dim:light-dark(#545b68,#a9b0bd);--line:light-dark(#d9dde3,#2c323d);--soft:light-dark(#f2f5f9,#181d26);--red:light-dark(#c1121f,#e5484d);--blue:light-dark(#0b5fa5,#3d8fd9);--on:light-dark(#fff,#0f1217)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.band>*{max-width:1200px;margin-inline:auto}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,4.6vw,52px);line-height:1.05;font-weight:600;margin-block:0 14px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.15;font-weight:600;margin-block:0 12px;text-wrap:balance}
+h3{font-size:18px;margin:0 0 4px;font-weight:600}
+p{max-width:68ch;margin:0 0 12px}.top>p{margin-inline:0}.dim{color:var(--dim)}small,.small{font-size:14px}
+a{color:var(--blue)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer;text-align:left}
+button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cases{display:flex;flex-wrap:wrap;gap:8px;margin-block:20px}
+.lab{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(20px,3vw,44px);align-items:start}
+.wafer{width:100%;max-width:340px;display:block;margin-inline:auto}
+.wafers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}figure{margin:0}figcaption{text-align:center;font-size:14px;color:var(--dim)}
+#lots{width:100%;height:260px;display:block}#lots text{font-size:13px;fill:var(--dim)}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim)}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.suspects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin-block:14px}
+.suspects span{display:block;font-size:14px;opacity:.8}
+.tests{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px 28px;border-top:1px solid var(--line);padding-top:16px}
+.tests b{font-weight:600}.tests p{margin:0;font-size:15px}
+#truth{margin-top:18px}#truth div{border:2px solid var(--ink);border-radius:6px;padding:12px 16px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:middle}th{font-weight:600;font-size:15px}
+.bar{height:12px;border-radius:0 4px 4px 0;background:var(--dim);margin-top:4px;opacity:.55}.us .bar{background:var(--blue);opacity:1}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:24px 32px;margin-top:20px}.steps p{font-size:15px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 10px;border-radius:5px;display:none;z-index:2;max-width:240px}
+@media(max-width:760px){.lab{grid-template-columns:minmax(0,1fr)}.wafer{max-width:230px}}
+@media(max-width:560px){table{font-size:14px}th,td{padding-right:8px}th{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band top">
+<h1>Which machine is ruining these wafers?</h1>
+<p>FabMind finds the likely cause when a chip factory's yield drops, and shows the evidence for and against each suspect. Pick a case, then test the suspects yourself.</p>
+<p class="small dim">These are recorded runs on simulated factory data, where the true cause is known. They use FabMind's scripted investigation. The AI investigator is still being built.</p>
+<nav class="cases" id="cases" aria-label="Cases"></nav>
+<section class="lab" aria-live="polite">
+<div><h3 id="mapTitle"></h3><div class="wafers" id="wafers"></div></div>
+<div>
+<h2 id="story"></h2><p id="blurb"></p>
+<div class="key" id="key"></div>
+<svg id="lots" role="img" aria-label="Average yield of each lot in time order, split by exposure to the selected suspect"></svg>
+<div class="suspects" id="suspects"></div>
+<div class="tests" id="tests"></div>
+<div id="truth"></div>
+</div>
+</section>
+</header>
+<section class="band soft">
+<h2>The lead is largest on the hard cases</h2>
+<p>Share of 210 fresh simulated cases where the true cause was ranked first, plus false alarms on 70 cases with no fault. The usual check asks which machine the bad wafers have in common.</p>
+<table id="scores"></table>
+<p class="small dim" style="margin-top:14px;margin-inline:auto">Read these with care: the same author wrote the simulator and the investigation, which looks for the kinds of cause the simulator plants. A real factory would be harder.</p>
+</section>
+<section class="band">
+<h2>How it works</h2>
+<div class="steps">
+<div><h3>Spot the problem</h3><p>Flags lots with too many bad wafers, and splits them by the shape of the damage in case there are two causes.</p></div>
+<div><h3>List the suspects</h3><p>Considers every machine, chamber, recipe, material batch and long wait across 36 process steps.</p></div>
+<div><h3>Test each one</h3><p>Compares matched wafers, sensor readings and timing. Wafers in a lot travel together, so each lot counts as one piece of evidence.</p></div>
+<div><h3>Read the damage pattern</h3><p>A neural network names the pattern on a wafer map. It scored 0.89 macro F1 on 3,827 held-back real wafers from the public WM-811K set.</p></div>
+</div>
+<p style="margin-top:28px;margin-inline:auto"><a href="https://github.com/ravirs/fabmind">Code, tests and limits on GitHub</a></p>
+<p class="small dim" style="margin-inline:auto">Wafer-pattern data: M.-J. Wu, J.-S. R. Jang and J.-L. Chen, IEEE Transactions on Semiconductor Manufacturing, 28(1), 2015, and <a href="http://mirlab.org/dataset/public/">MIR-WM811K</a>.</p>
+</section>
+<div id="tip"></div>
+<script src="demo-data.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),pct=x=>(100*x).toFixed(1)+' points';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const TEXT={
+'dev-044':['Two suspects, one innocent','Two machines handled almost the same bad wafers. The usual check blames the wrong one.','The innocent twin'],
+'dev-021':['Two causes at once','One machine is faulty, and wafers that waited too long before another step also suffered.','Two causes'],
+'dev-039':['Nothing is wrong here','Yield only wobbles by chance. The usual check still blames a machine. FabMind reports no cause.','A false alarm'],
+'dev-050':['A case FabMind missed','A bad batch of material hurt these wafers. The usual check found it. FabMind saw the drop but found no cause strong enough to report.','One it got wrong']};
+const TYPE={post_maintenance:'went bad after maintenance',tool_offset:'went bad suddenly',queue_time:'wafers waited too long',material_batch:'was a bad batch of material'};
+const name=s=>s.column==='queue_hours'?`Wait over ${s.entity.slice(1)} h`:s.column==='material'?`Batch ${s.entity}`:s.column==='recipe'?`Recipe ${s.entity}`:s.entity;
+const step=s=>s.step.split('_').reverse().join(' step ').replace(/S0?/,'');
+let c=0,k=0,open=false;
+const chance=p=>p<0.001?'fewer than 1 in 1,000':p<0.01?'fewer than 1 in 100':`about ${Math.min(100,Math.round(p*100))} in 100`;
+function wafer(m){const n=m.cells.length,top=Math.max(20,...m.cells.flat());let o='';m.cells.forEach((r,y)=>r.forEach((v,x)=>{if(v>=0)o+=`<rect x="${x}" y="${y}" width=".9" height=".9" fill="var(--red)" fill-opacity="${(.05+.95*Math.max(v,0)/top).toFixed(2)}"/>`}));
+return `<figure><svg class="wafer" viewBox="-1 -1 ${n+2} ${n+2}" role="img" aria-label="Wafer map of extra failures"><circle cx="${n/2}" cy="${n/2}" r="${n/2+.6}" fill="none" stroke="var(--dim)" stroke-width=".18"/>${o}</svg><figcaption>${m.wafers?`${m.wafers} bad wafers, ${pct(m.loss)} below normal`:'All wafers: no lasting pattern'}</figcaption></figure>`}
+function lots(){const s=CASES[c].suspects[k],svg=$('lots'),W=svg.clientWidth,H=260,l=44,b=30,t=10;const all=s.lots.flat().filter(v=>v!==null),lo=Math.min(-.1,...all),hi=Math.max(.03,...all);
+const X=i=>l+12+(W-l-24)*i/(s.lots.length-1),Y=v=>t+(H-b-t)*(hi-v)/(hi-lo);let o='';
+for(let v=0;v>=lo;v-=lo<-.25?.1:.05)o+=`<line x1="${l}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${v===0?0:(v*100).toFixed(0)}</text>`;
+s.lots.forEach((p,i)=>[1,0].forEach(j=>{if(p[j]!==null)o+=`<circle cx="${X(i)}" cy="${Y(p[j])}" r="4.5" fill="var(${j?'--blue':'--red'})" stroke="var(--bg)" stroke-width="1.5"/><circle cx="${X(i)}" cy="${Y(p[j])}" r="11" fill="transparent" data-t="Lot ${i+1}, ${j?'not exposed':'exposed'}: ${(100*p[j]).toFixed(1)} points from normal"/>`}));
+o+=`<text x="${l}" y="${H-6}">First lot</text><text x="${W-4}" y="${H-6}" text-anchor="end">Last lot</text>`;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=o}
+function tests(s){const m=s.matched,out=[];
+out.push(['On its own',s.alone.effect<0&&s.alone.p<.05?`Exposed wafers yield ${pct(-s.alone.effect)} less. Chance alone would give a gap this big ${chance(s.alone.p)} times.`:'No clear yield difference.']);
+if(m)out.push([`Against ${/^>/.test(m.rival)?'the long wait':m.rival}`,m.separable<.12?'Too few lots tell these two apart, so this test cannot decide.':m.effect<0&&m.p<.01?`Still ${pct(-m.effect)} worse once matched. It stands.`:'The difference is not clear once wafers are matched.']);
+if(!['queue_hours','material'].includes(s.column))out.push(['Sensors',s.sensor.p<.01?`${s.sensor.name.replace('sensor_','Sensor ')} moves with yield on this equipment. That points here.`:'Readings here do not track yield. No support.']);
+if(['tool','chamber'].includes(s.column))out.push(['Timing',s.onset.p<.05?`Losses began around hour ${Math.round(s.onset.hours)}, ${s.onset.shape==='gradual'?'gradually':'suddenly'}${s.onset.maintenance_at_onset?', right at a maintenance visit':''}.`:'No clear start time.']);
+return out.map(([a,b])=>`<div><b>${esc(a)}</b><p>${esc(b)}</p></div>`).join('')}
+function draw(){const q=CASES[c],s=q.suspects[k],T=TEXT[q.id];
+$('cases').innerHTML=CASES.map((x,i)=>`<button id="case${i}" data-c="${i}" aria-pressed="${i===c}">${TEXT[x.id][2]}</button>`).join('');
+$('mapTitle').textContent=q.maps.length>1?'Two damage patterns':q.maps[0].wafers?'Where the extra failures are':'Failures across the wafer';
+$('wafers').innerHTML=q.maps.map(wafer).join('');$('story').textContent=T[0];$('blurb').textContent=T[1];
+$('key').innerHTML=`<span>Lot yield, points from normal</span><span><i class="dot" style="background:var(--red)"></i>Exposed to ${esc(name(s))}</span><span><i class="dot" style="background:var(--blue)"></i>Not exposed</span>`;
+$('suspects').innerHTML=q.suspects.map((x,i)=>`<button id="sus${i}" data-k="${i}" aria-pressed="${i===k}"><b>${esc(name(x))}</b><span>${esc(step(x))}</span><span>${[x.rank?`FabMind's no. ${x.rank}`:'Not named by FabMind',x.usual?'usual check\u2019s no. 1':''].filter(Boolean).join(', ')}</span></button>`).join('');
+$('tests').innerHTML=tests(s);
+$('truth').innerHTML=open?`<div>${q.faults.length?'<b>Planted cause:</b> '+q.faults.map(f=>{const x=q.suspects.find(y=>y.step===f.step&&y.correct);return esc((x?name(x):f.entity)+' at '+step(f)+' ('+TYPE[f.fault_type]+')')}).join('; and ')+'.':'<b>No fault was planted.</b> Any blame here is a false alarm.'}</div>`:'<button id="reveal">Reveal the true answer</button>';lots()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.id;if(b.dataset.c){c=+b.dataset.c;k=0;open=false}else if(b.dataset.k)k=+b.dataset.k;else open=true;draw();($(id)||$('truth')).focus?.()});
+const tip=$('tip');$('lots').addEventListener('pointermove',e=>{const t=e.target.dataset?.t;tip.style.display=t?'block':'none';if(t){tip.textContent=t;tip.style.left=Math.min(e.clientX+12,innerWidth-250)+'px';tip.style.top=e.clientY+14+'px'}});$('lots').addEventListener('pointerleave',()=>tip.style.display='none');
+const R=[['Usual check',.786,.557,.543,.243],['Usual check, adjusted for product',.814,.657,.557,.086],['FabMind, scripted',.9,.9,.9,0]];
+$('scores').innerHTML='<thead><tr><th>Method</th><th>One cause</th><th>Misleading</th><th>Two causes</th><th>False alarms</th></tr></thead><tbody>'+R.map((r,i)=>`<tr class="${i===2?'us':''}"><th scope="row">${r[0]}</th>${r.slice(1).map((v,j)=>`<td>${Math.round(v*100)}%${j<3?`<div class="bar" style="width:${v*100}%"></div>`:''}</td>`).join('')}</tr>`).join('')+'</tbody>';
+draw();const ro=new ResizeObserver(lots);ro.observe($('lots'));
+}
+</script>
+</body>
+</html>

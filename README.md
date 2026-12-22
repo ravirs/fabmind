@@ -41,6 +41,12 @@ python -m fabmind.labeller test  wm811k_defects.npz models/labeller.pt
 - `scorer.py` compares suspects with the answer. It checks location, not yet the
   fault type. Answers are always written outside the data folder.
 
+## Demo page
+
+`docs/` holds a static page with four recorded development cases, chosen to
+show a misleading case, two causes, a false alarm and a miss. Rebuild its data
+with `scripts/build_demo.py`.
+
 ## Results on fresh cases
 
 `fabmind.calibrate 70 777`: 70 cases of each kind, true cause ranked first.
