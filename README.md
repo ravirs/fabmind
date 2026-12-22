@@ -3,9 +3,25 @@
 An AI investigator for chip yield loss. It proposes likely process causes, tests
 each one against fab data, and reports a ranked list with evidence.
 
-Status: week 3 of 5. The simulator, baselines, detector, test tools and wafer-map
-labeller work. The AI investigator is built and tested with a stand-in model. It
+Status: week 3 of 5. The simulator, baselines, detector, test tools, wafer-map
+labeller and review app work. The AI investigator is built and tested with a stand-in model. It
 has not yet run on a real model, so there is no AI result to report.
+
+## Try the review app
+
+```
+pip install -e ".[app]"
+streamlit run app.py
+```
+
+Press "Make 8 practice cases". For each case you see what went wrong, up to three
+suspects with the evidence for and against, and buttons to accept or reject each
+one. You can test your own idea, including two conditions together. When you
+finish, the app shows what was really planted. It is free: the suspects come
+from the scripted investigation, and the app never calls a paid model. Reviews
+are saved in `reviews/`.
+
+![The review app](docs/app.png)
 
 ## Run it
 
@@ -47,6 +63,8 @@ python -m fabmind.labeller test  wm811k_defects.npz models/labeller.pt
 - `tools.py` holds the tests: matched comparison, sensor link, onset against
   maintenance, long waits, and first wafers of a lot. The lot is the unit of
   evidence, because wafers in a lot are not independent.
+- `casefile.py` gathers the evidence for the app and keeps the answer shut until a
+  review is finished. `app.py` is the screen.
 - `scripted.py` runs a fixed investigation with no language model.
 - `session.py` runs tests for the AI, logs every one, and refuses a report that
   quotes a number its cited test did not produce, or a cause that is not

@@ -1,0 +1,6 @@
+[server]
+address = "localhost"
+[browser]
+gatherUsageStats = false
+[client]
+toolbarMode = "viewer"

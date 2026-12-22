@@ -79,7 +79,9 @@ def investigate(v: CaseView, alpha: float = 0.01, max_causes: int = 2, top: int 
     out: list[Suspect] = []
     seen = set()
     for s in firsts + rest:
-        if (s.step, s.column) not in seen or s.column != "queue_hours":
-            seen.add((s.step, s.column))
+        # Name each suspect once. Waits before one step count as one suspect, whatever the limit.
+        k = (s.step, s.column) if s.column == "queue_hours" else (s.step, s.column, s.entity)
+        if k not in seen:
+            seen.add(k)
             out.append(s)
     return out[:top]
