@@ -43,6 +43,13 @@ python -m fabmind.investigator hard/dev-hard-001 --max-dollars 2
 python -m fabmind.evaluate hard hard-answers --total-dollars 20 --per-case 2
 ```
 
+To repeat the SECOM check, unzip
+[SECOM](https://archive.ics.uci.edu/static/public/179/secom.zip) into `data-secom/`, then:
+
+```
+python scripts/secom.py data-secom results/secom.json
+```
+
 To train the labeller, download
 [WM-811K](http://mirlab.org/dataSet/public/MIR-WM811K.zip), then:
 
@@ -124,6 +131,38 @@ model was picked on separate validation wafers and tested once.
 It has only seen defective wafers, so it cannot say "no pattern". The detector
 decides which wafers are bad.
 
+## Check on real factory data (SECOM)
+
+SECOM holds 1,567 real production records with 590 sensor readings and a pass or
+fail result. It names no causes, so it can test the tools but not a diagnosis.
+Run it with `scripts/secom.py`; every figure is in `results/secom.json`.
+
+| Balanced error rate (50% is guessing) | Random 10-fold | Trained on earlier, tested on later records |
+| --- | --- | --- |
+| Published baselines | 33.5% to 40.1% | not reported |
+| FabMind's choice of 40 sensors | 34.7% | 52.9% (45.0% to 57.6%) |
+| Plain t-test choice of 40 sensors | 34.2% | 53.9% (47.7% to 57.5%) |
+
+- **Prediction does not carry forward.** The same simple model matches the
+  published score when records are mixed at random, and does no better than
+  guessing on later records. The later part has only 28 fails.
+- **The sensor test found nothing it could stand behind.** In the first 60% of
+  records no sensor passed the correction. Of the 20 strongest, 1 held up later.
+- **The p-values are too optimistic on this data.** When pass/fail was slid
+  against the sensors, so that any link was chance, 9.7% of p-values fell below
+  0.05 instead of 5%, and 49 of 100 slides gave at least one false find even after
+  correction. Shuffling the records gave 47 of 100, so rare pass/fail results are
+  part of the problem, not only drift. On pass/fail data, judge a sensor against
+  slid data, not the formula. The simulated cases use a continuous yield, where
+  the 0.05 rate checked out at 5.3%.
+- **The detector raised no alarm.** The fail rate fell from 8.1% to 4.5% between
+  the two parts. With days as lots the detector misses a change that slow; with
+  weeks as lots, tried afterwards, it flags one problem. Nobody knows which
+  answer is right, because SECOM does not record real incidents.
+
+The plan was fixed before the results were seen, except the parts marked
+`follow_up` in the results file.
+
 ## Known limits
 
 - Simulated wafer maps use drawn shapes, not real WM-811K patterns yet.
@@ -132,6 +171,9 @@ decides which wafers are bad.
   the code is frozen in week 4.
 
 ## Data credit
+
+M. McCann and A. Johnston, SECOM, UCI Machine Learning Repository, 2008,
+https://archive.ics.uci.edu/dataset/179/secom, CC BY 4.0.
 
 M.-J. Wu, J.-S. R. Jang and J.-L. Chen, "Wafer Map Failure Pattern Recognition
 and Similarity Ranking for Large-Scale Data Sets," IEEE Transactions on

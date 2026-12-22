@@ -1,0 +1,113 @@
+{
+ "records": 1567,
+ "fails": 104,
+ "days": 86,
+ "split": {
+  "first_records": 940,
+  "first_fails": 76,
+  "last_records": 627,
+  "last_fails": 28,
+  "last_starts": "2008-09-20"
+ },
+ "sensor_test": {
+  "sensors_tested": 468,
+  "below_0_05": 40,
+  "expected_by_chance": 23.4,
+  "significant_after_correction": [],
+  "those_that_held_later": 0,
+  "top20": [
+   "X021",
+   "X031",
+   "X000",
+   "X408",
+   "X103",
+   "X122",
+   "X135",
+   "X270",
+   "X028",
+   "X127",
+   "X161",
+   "X577",
+   "X280",
+   "X188",
+   "X059",
+   "X544",
+   "X030",
+   "X296",
+   "X022",
+   "X090"
+  ],
+  "top20_same_direction_later": 11,
+  "top20_held_later": 1
+ },
+ "chance_check": {
+  "slides": 100,
+  "fabmind_below_0_05": 9.7,
+  "plain_test_below_0_05": 11.9,
+  "slides_with_a_corrected_false_find": 49
+ },
+ "detector": {
+  "problems": 0,
+  "days_flagged": {},
+  "false_alarm_share_when_shuffled": 0.0,
+  "fail_rate": 6.6,
+  "healthy_rate_assumed": 4.0
+ },
+ "follow_up": {
+  "best_sensor_all_records": "X103",
+  "its_p": 0.00017,
+  "formula_p_after_correction": 0.082,
+  "share_of_slides_with_a_sensor_as_strong": 0.52,
+  "shuffled_below_0_05": 7.1,
+  "shuffles_with_a_corrected_false_find": 47,
+  "detector_problems_with_weeks_as_lots": 1,
+  "fail_rate_first_60": 8.1,
+  "fail_rate_last_40": 4.5,
+  "auc_on_later_records": {
+   "fabmind": 0.44,
+   "ttest": 0.42
+  }
+ },
+ "prediction": {
+  "published_10_fold": {
+   "S2N": 34.5,
+   "Ttest": 33.7,
+   "Relief": 40.1,
+   "Pearson": 34.1,
+   "Ftest": 33.5,
+   "Gram Schmidt": 35.6
+  },
+  "fabmind": {
+   "later_records": {
+    "ber": 52.9,
+    "fails_caught": 7.1,
+    "passes_right": 87.0
+   },
+   "later_ber_95": [
+    45.0,
+    57.6
+   ],
+   "random_10_fold": {
+    "ber": 34.7,
+    "fails_caught": 57.3,
+    "passes_right": 73.2
+   }
+  },
+  "ttest": {
+   "later_records": {
+    "ber": 53.9,
+    "fails_caught": 3.6,
+    "passes_right": 88.6
+   },
+   "later_ber_95": [
+    47.7,
+    57.5
+   ],
+   "random_10_fold": {
+    "ber": 34.2,
+    "fails_caught": 59.2,
+    "passes_right": 72.4
+   }
+  }
+ }
+}
